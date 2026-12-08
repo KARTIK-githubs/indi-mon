@@ -17,7 +17,7 @@ from monuments import CLASSES, Monument
 MODEL_PATH = Path(__file__).with_name("indimon_monument_model.h5")
 IMAGE_SIZE = (224, 224)
 IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
-IMAGE_BYTES = 8 * 1024 * 1024
+IMAGE_BYTES = 4 * 1024 * 1024
 MAX_PIXELS = 12_000_000
 UNKNOWN_THRESHOLD = 0.50
 STRONG_THRESHOLD = 0.75

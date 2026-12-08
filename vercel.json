@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "flask",
+  "functions": {
+    "app.py": {
+      "includeFiles": "{indimon_monument_model.h5,index.html,demo.css,demo.js,sample-*.jpg,sample-*.png}",
+      "excludeFiles": "{.github/**,.vscode/**,Dockerfile,.dockerignore,test.py,train_monument_model.py,build_negative_dataset.py,evaluate.py,predict.py,README.md,MODEL_CARD.md}"
+    }
+  }
+}
