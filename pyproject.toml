@@ -1,0 +1,15 @@
+[project]
+name = "indimon"
+version = "1.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "tensorflow-cpu==2.18.1",
+    "h5py>=3.11,<4",
+    "numpy>=1.26,<2.1",
+    "Pillow>=10.4,<13",
+    "Flask>=3.1,<4",
+]
+
+[tool.uv]
+# Vercel builds on Linux. Local installations can use requirements.txt.
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
