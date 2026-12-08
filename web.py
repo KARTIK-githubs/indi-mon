@@ -30,7 +30,7 @@ def asset(name):
 
 @app.errorhandler(413)
 def too_large(_error):
-    return page(error="Choose a photo smaller than 8 MB.", status=413)
+    return page(error="Choose a photo smaller than 4 MiB.", status=413)
 
 
 @app.route("/", methods=["GET", "POST"])
