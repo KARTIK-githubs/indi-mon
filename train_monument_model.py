@@ -1,97 +1,57 @@
-import os
-import numpy as np
+"""Optional CPU training recipe. It does not overwrite the released H5."""
+import argparse
+from pathlib import Path
+
 import tensorflow as tf
-from tensorflow.keras.preprocessing.image import ImageDataGenerator
-from tensorflow.keras.applications import MobileNetV2
-from tensorflow.keras import layers, models
 
-# =========================
-# CONFIG (EDIT PATH)
-# =========================
-DATASET_PATH = r"C:\Users\karti\Downloads\archive (2)\Indian-monuments\images\train"
+from inference import IMAGE_SIZE
+from monuments import CLASSES
 
-IMG_SIZE = 224
-BATCH_SIZE = 32
-EPOCHS = 5   # increase to 10 later if time
 
-# =========================
-# DATA GENERATOR
-# =========================
-train_datagen = ImageDataGenerator(
-    rescale=1./255,
-    validation_split=0.2,
-    rotation_range=20,
-    zoom_range=0.2,
-    horizontal_flip=True
-)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--train", type=Path, required=True)
+    parser.add_argument("--validation", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True, help="A new .keras checkpoint")
+    parser.add_argument("--epochs", type=int, default=5)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--imagenet", action="store_true", help="Explicitly download MobileNetV2 weights if absent")
+    args = parser.parse_args()
+    train, validation = args.train.resolve(), args.validation.resolve()
+    if train == validation or train in validation.parents or validation in train.parents:
+        parser.error("Supply separate training and validation directories with no shared images.")
+    if args.epochs < 1 or args.output.suffix != ".keras" or args.output.exists():
+        parser.error("Use at least one epoch and a new .keras output path.")
+    tf.keras.utils.set_random_seed(args.seed)
+    tf.config.experimental.enable_op_determinism()
+    names = [item.label for item in CLASSES]
 
-train_data = train_datagen.flow_from_directory(
-    DATASET_PATH,
-    target_size=(IMG_SIZE, IMG_SIZE),
-    batch_size=BATCH_SIZE,
-    class_mode='categorical',
-    subset='training'
-)
+    def dataset(path, shuffle):
+        return tf.keras.utils.image_dataset_from_directory(
+            path, class_names=names, image_size=IMAGE_SIZE, interpolation="bicubic",
+            batch_size=32, shuffle=shuffle, seed=args.seed,
+        ).map(lambda pixels, label: (tf.clip_by_value(pixels, 0.0, 255.0) / 255.0, label))
 
-val_data = train_datagen.flow_from_directory(
-    DATASET_PATH,
-    target_size=(IMG_SIZE, IMG_SIZE),
-    batch_size=BATCH_SIZE,
-    class_mode='categorical',
-    subset='validation'
-)
+    backbone = tf.keras.applications.MobileNetV2(
+        input_shape=(*IMAGE_SIZE, 3), include_top=False, weights="imagenet" if args.imagenet else None,
+    )
+    backbone.trainable = not args.imagenet
+    model = tf.keras.Sequential([
+        tf.keras.Input(shape=(*IMAGE_SIZE, 3)),
+        tf.keras.layers.RandomRotation(0.055, seed=args.seed),
+        tf.keras.layers.RandomZoom(0.20, seed=args.seed),
+        tf.keras.layers.RandomFlip("horizontal", seed=args.seed),
+        backbone,
+        tf.keras.layers.GlobalAveragePooling2D(),
+        tf.keras.layers.BatchNormalization(),
+        tf.keras.layers.Dense(256, activation="relu"),
+        tf.keras.layers.Dropout(0.5, seed=args.seed),
+        tf.keras.layers.Dense(len(names), activation="softmax"),
+    ])
+    model.compile(optimizer="adam", loss="sparse_categorical_crossentropy", metrics=["accuracy"])
+    model.fit(dataset(train, True), validation_data=dataset(validation, False), epochs=args.epochs)
+    model.save(args.output)
 
-num_classes = train_data.num_classes
-print("Classes:", train_data.class_indices)
 
-# =========================
-# LOAD PRETRAINED MOBILENET
-# =========================
-base_model = MobileNetV2(
-    input_shape=(IMG_SIZE, IMG_SIZE, 3),
-    include_top=False,
-    weights='imagenet'
-)
-
-# freeze backbone
-for layer in base_model.layers:
-    layer.trainable = False
-
-# =========================
-# CUSTOM CLASSIFIER
-# =========================
-x = base_model.output
-x = layers.GlobalAveragePooling2D()(x)
-x = layers.BatchNormalization()(x)
-x = layers.Dense(256, activation='relu')(x)
-x = layers.Dropout(0.5)(x)
-outputs = layers.Dense(num_classes, activation='softmax')(x)
-
-model = models.Model(inputs=base_model.input, outputs=outputs)
-
-# =========================
-# COMPILE
-# =========================
-model.compile(
-    optimizer='adam',
-    loss='categorical_crossentropy',
-    metrics=['accuracy']
-)
-
-model.summary()
-
-# =========================
-# TRAIN
-# =========================
-history = model.fit(
-    train_data,
-    validation_data=val_data,
-    epochs=EPOCHS
-)
-
-# =========================
-# SAVE MODEL
-# =========================
-model.save("indimon_monument_model.h5")
-
-print("✅ Model saved as indimon_monument_model.h5")
+if __name__ == "__main__":
+    main()
