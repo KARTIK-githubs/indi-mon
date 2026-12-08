@@ -1,55 +1,54 @@
-import os
+"""Sample unique local images for the non-monument training category."""
+import argparse
+import hashlib
+from pathlib import Path
 import random
 import shutil
 
-# =========================
-# 🔧 EDIT THESE PATHS
-# =========================
+from PIL import Image
 
-HOMEOBJECTS_PATH = r"C:\Users\karti\Downloads\archive (3)\seg_train\seg_train"
-INTEL_PATH = r"C:\Users\karti\Downloads\archive (4)\Home_Objects_06\Train"
-CIFAR_PATH = r"C:\Users\karti\Downloads\archive (5)\cifar10\train"
-
-OUTPUT_PATH = r"C:\Users\karti\Downloads\archive (2)\Indian-monuments\images\train\not_monument"
-
-TARGET_IMAGES = 2500
-
-# =========================
-
-def collect_images_from_folder(root_folder):
-    image_paths = []
-    for root, dirs, files in os.walk(root_folder):
-        for file in files:
-            if file.lower().endswith((".jpg", ".jpeg", ".png")):
-                image_paths.append(os.path.join(root, file))
-    return image_paths
+FORMATS = {".jpg", ".jpeg", ".png"}
 
 
-print("🔍 Collecting images...")
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("sources", type=Path, nargs="+")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--count", type=int, default=1000)
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args()
+    sources = [source.resolve() for source in args.sources]
+    output = args.output.resolve()
+    if args.count < 1 or not all(source.is_dir() for source in sources):
+        parser.error("Provide existing source directories and a positive sample count.")
+    if any(output == source or source in output.parents or output in source.parents for source in sources):
+        parser.error("The output and source directories must be separate.")
+    paths = sorted({path for source in sources for path in source.rglob("*")
+                    if path.is_file() and path.suffix.lower() in FORMATS})
+    random.Random(args.seed).shuffle(paths)
+    output.mkdir(parents=True, exist_ok=True)
+    written = 0
+    for path in paths:
+        try:
+            with Image.open(path) as image:
+                if image.format not in {"JPEG", "PNG"} or image.width * image.height > 12_000_000:
+                    continue
+                extension = ".jpg" if image.format == "JPEG" else ".png"
+                image.verify()
+        except (OSError, Image.DecompressionBombError):
+            continue
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        target = output / (digest + extension)
+        if target.exists():
+            continue
+        shutil.copyfile(path, target)
+        written += 1
+        if written >= args.count:
+            break
+    if not written:
+        parser.error("No eligible new images were copied.")
+    print(f"Copied {written} unique files to {output}.")
 
-all_images = []
-all_images += collect_images_from_folder(HOMEOBJECTS_PATH)
-all_images += collect_images_from_folder(INTEL_PATH)
-all_images += collect_images_from_folder(CIFAR_PATH)
 
-print(f"Total images found: {len(all_images)}")
-
-# random sampling
-sampled = random.sample(all_images, min(TARGET_IMAGES, len(all_images)))
-
-# create output folder
-os.makedirs(OUTPUT_PATH, exist_ok=True)
-
-print("📦 Copying sampled images...")
-
-# IMPORTANT: continue numbering if folder already has images
-existing_files = len(os.listdir(OUTPUT_PATH))
-
-for i, img_path in enumerate(sampled):
-    try:
-        new_name = f"neg_{existing_files + i}.jpg"
-        shutil.copy(img_path, os.path.join(OUTPUT_PATH, new_name))
-    except Exception as e:
-        pass
-
-print(f"✅ Done! {len(sampled)} images copied to not_monument")
+if __name__ == "__main__":
+    main()

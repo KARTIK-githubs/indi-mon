@@ -1,128 +1,91 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en">
 <head>
-  <title>Indi-Mon AI Validator</title>
-
-  <!-- TensorFlow.js -->
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest"></script>
-
-  <!-- MobileNet -->
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet"></script>
-
-  <style>
-    body {
-      font-family: Arial;
-      text-align: center;
-      margin-top: 40px;
-    }
-    img {
-      max-width: 300px;
-      margin-top: 20px;
-      border-radius: 10px;
-    }
-    #result {
-      margin-top: 20px;
-      font-weight: bold;
-      font-size: 18px;
-    }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore Indian heritage with a trained monument classifier.">
+  <title>INDIMON — Indian Monument Explorer</title>
+  <link rel="stylesheet" href="{{ url_for('asset', name='demo.css') }}">
+  <script src="{{ url_for('asset', name='demo.js') }}" defer></script>
 </head>
-
 <body>
+  <header class="shell top">
+    <a class="brand" href="{{ url_for('index') }}">INDIMON</a>
+    <a href="https://github.com/KARTIK-githubs/indi-mon">View source</a>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <h1>Indian Monument<br>Explorer</h1>
+      <p>Recognize a landmark from a photo. INDIMON compares it with 24 Indian monuments and flags images it can’t confidently match.</p>
+    </div>
 
-<h2>📸 Indi-Mon AI Validator</h2>
+    <div class="workbench">
+      <section class="panel input-panel" aria-labelledby="upload-title">
+        <h2 id="upload-title">Identify a monument</h2>
+        <form id="identify" action="{{ url_for('index') }}" method="post" enctype="multipart/form-data">
+          <div id="drop-zone" class="drop">
+            <img id="preview" alt="Preview of the selected photo" hidden>
+            <label for="photo">Choose a photo</label>
+            <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="file-hint">
+            <p id="file-hint">Or drop a JPEG, PNG or WebP here. Up to 8 MB and 12 megapixels.</p>
+          </div>
+          <button class="primary" id="identify-button" type="submit">Identify photo</button>
+          <p id="progress" role="status" aria-live="polite"></p>
+          <h3>Try an example</h3>
+          <div class="examples">
+            {% for key, sample in samples.items() %}
+            <div>
+              <button class="example" type="submit" name="sample" value="{{ key }}">
+                <img src="{{ url_for('asset', name=sample[0]) }}" alt="" width="150" height="100">
+                <span>{{ sample[1] }}</span>
+              </button>
+              {% if sample[3] %}
+              <small><a href="{{ sample[3] }}">{{ sample[2] }}</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></small>
+              {% else %}
+              <small>{{ sample[2] }}</small>
+              {% endif %}
+            </div>
+            {% endfor %}
+          </div>
+        </form>
+      </section>
 
-<input type="file" id="imageUpload" accept="image/*">
-<br>
-<img id="preview" />
-<div id="result">⏳ Model loading...</div>
-
-<script>
-let model = null;
-
-// ✅ Load MobileNet safely
-async function loadModel() {
-  document.getElementById("result").innerText = "⏳ Loading AI model...";
-  model = await mobilenet.load();
-  console.log("✅ MobileNet loaded");
-  document.getElementById("result").innerText = "✅ AI Ready — Upload an image";
-}
-
-loadModel();
-
-// ✅ Image upload handler
-document.getElementById("imageUpload").addEventListener("change", async (event) => {
-
-  if (!model) {
-    document.getElementById("result").innerText = "⏳ Model still loading… wait a moment";
-    return;
-  }
-
-  const file = event.target.files[0];
-  if (!file) return;
-
-  const img = document.getElementById("preview");
-  img.src = URL.createObjectURL(file);
-
-  img.onload = async () => {
-    try {
-      document.getElementById("result").innerText = "🔍 Analyzing image...";
-
-      const predictions = await model.classify(img);
-      console.log(predictions);
-
-      const label = predictions[0].className.toLowerCase();
-
-      // ✅ Allow keywords (structure-like)
-      const allowKeywords = [
-        "monastery",
-        "palace",
-        "castle",
-        "mosque",
-        "temple",
-        "tower",
-        "building",
-        "church"
-      ];
-
-      // ❌ Reject keywords
-      const rejectKeywords = [
-        "person",
-        "face",
-        "food",
-        "dog",
-        "cat",
-        "animal",
-        "selfie"
-      ];
-
-      let resultText = "❌ Not a monument";
-
-      // allow check
-      for (let word of allowKeywords) {
-        if (label.includes(word)) {
-          resultText = "✅ Structure detected — Upload allowed";
-        }
-      }
-
-      // reject override
-      for (let word of rejectKeywords) {
-        if (label.includes(word)) {
-          resultText = "❌ Invalid image — Not a monument";
-        }
-      }
-
-      document.getElementById("result").innerText =
-        `Prediction: ${label}\n${resultText}`;
-
-    } catch (err) {
-      console.error(err);
-      document.getElementById("result").innerText =
-        "❌ Error analyzing image — try another photo";
-    }
-  };
-});
-</script>
-
+      <section id="result" class="panel result" aria-labelledby="result-title" tabindex="-1">
+        {% if error %}
+          <h2 id="result-title">Check your photo</h2>
+          <p role="alert">{{ error }}</p>
+        {% elif result %}
+          {% set winner = result.matches[0] %}
+          <p class="result-label">{% if result.status == 'match' %}Model match{% elif result.status == 'possible' %}Possible match{% else %}No monument identified{% endif %}</p>
+          <h2 id="result-title">
+            {%- if result.status == 'unknown' -%} Unknown image
+            {%- elif result.status == 'non_monument' -%} Likely a non-monument
+            {%- else -%} {{ winner.monument.name }}
+            {%- endif -%}
+          </h2>
+          {% if result.status in ('match', 'possible') %}
+            <p class="location">{{ winner.monument.location }}</p>
+            <p>{{ winner.monument.history }}</p>
+          {% elif result.status == 'unknown' %}
+            <p>The highest score was below the demo’s 50% threshold. Try a clearer photo of the building itself.</p>
+          {% else %}
+            <p>The model’s leading category is for images that do not show a supported landmark.</p>
+          {% endif %}
+          <h3>Top three model scores</h3>
+          <ol class="matches">
+            {% for match in result.matches %}
+              <li><div><span>{{ match.monument.name }}</span><strong>{{ (match.score * 100) | round(1) }}%</strong></div>
+              <meter min="0" max="1" value="{{ match.score }}" aria-label="{{ match.monument.name }} model score"></meter></li>
+            {% endfor %}
+          </ol>
+          <p class="muted">Scores show the model’s relative preference across its classes. They are uncalibrated.</p>
+        {% else %}
+          <h2 id="result-title">Your result</h2>
+          <p>Upload a photo or choose an example to see the model’s leading matches.</p>
+        {% endif %}
+      </section>
+    </div>
+    <footer>Photos are processed for the request and aren’t saved by this app.</footer>
+  </main>
 </body>
 </html>
