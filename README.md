@@ -1,5 +1,7 @@
 # INDIMON
 
+[Try the live demo](https://indimon.vercel.app/).
+
 INDIMON is a computer-vision demo for exploring Indian monuments. Upload a photo or choose an example to see the trained classifier’s top three scores and a short description of the leading monument when the score clears the demo threshold.
 
 ## Run locally
@@ -30,7 +32,7 @@ Two attributed landmark examples and synthetic images exercise the release. Thes
 
 `train_monument_model.py --help` documents the separate training and validation directories and seed. Training transforms activate only during training. `build_negative_dataset.py --help` samples from local datasets you already have rights to use. Training writes a separate checkpoint.
 
-Vercel discovers Flask through `app.py` on Python 3.12. The function bundles the original H5, template, and demo assets. Large Functions on Fluid Compute support the full TensorFlow CPU dependency. The 4 MiB upload cap leaves room for multipart form overhead.
+Vercel discovers Flask through `app.py` on Python 3.12 and installs the locked Linux dependencies from `uv.lock`. The function bundles the original H5, template, and demo assets. Large Functions on Fluid Compute support the full TensorFlow CPU dependency. The 4 MiB upload cap leaves room for multipart form overhead.
 
 The Dockerfile serves Flask with one Gunicorn worker on the supplied `PORT` or 7860. The server validates still JPEG, PNG and WebP images, limits uploads to 4 MiB and 12 megapixels, and does not save photos. The old static MobileNet page and pickle inference path were retired.
 
